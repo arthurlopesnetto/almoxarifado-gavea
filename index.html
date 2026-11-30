@@ -120,6 +120,8 @@ input.qty{width:80px;text-align:right;font-variant-numeric:tabular-nums}
 .thumb.vazio{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:10px;cursor:default;text-align:center;line-height:1.1}
 .fotoItem{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .fotoItem .prev{width:140px;height:140px;border-radius:8px;object-fit:cover;border:1px solid var(--line);background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
+.totEst{font-size:14px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 12px;white-space:nowrap}
+.totEst b{color:var(--fg);font-size:16px}
 .webBusca{flex-basis:100%;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--surface2)}
 .webGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px}
 .webOp{display:grid;gap:4px;padding:4px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
@@ -370,13 +372,16 @@ function movRow(m){const n=(m.linhas||[]).length;const s=m.tipo==="saida";
   return `<tr class="click" data-act="openMov" data-id="${esc(m.id)}"><td><span class="pill ${m.ajuste?"neu":s?"warn":"ok"}">${m.ajuste?"Ajuste":s?(m.finalidade==="transferencia"?"Transf.":"Saída"):(m.devolucaoId?"Devolução":"Entrada")}</span></td><td><div>${esc(t)}</div><div class="code wrap">${esc(brDate(m.data))} · ${esc(empName(m.empresa))} · ${n} ${n===1?"item":"itens"}${s&&m.finalidade?" · "+esc(finOf(m.finalidade).n):""}</div></td></tr>`}
 
 /* ---------- Estoque ---------- */
+// total do almoxarifado: soma do disponível + em serviço de todos os itens (da empresa escolhida ou de todas)
+function totEstoque(emp){let disp=0,serv=0,n=0;for(const i of S.itens){const d=saldoOf(emp,i.id),s=emServico(emp,i.id);disp+=d;serv+=s;if(d+s>0)n++}
+  return `<span class="totEst" title="Soma das quantidades de todos os itens${emp?" desta empresa":""}"><b>${fmt(disp+serv)}</b> no total · ${n} ${n===1?"item":"itens"}${serv?` · ${fmt(serv)} em serviço`:""}</span>`}
 function vEstoque(){
   const emp=S.emp,f=S.filtro;const q=norm(f.q);const edit=can("admin","conferente");
   let list=S.itens.filter(i=>(!f.cat||i.categoria===f.cat)&&(!q||norm(i.descricao+" "+i.codigo).includes(q)));
   if(f.cat==="__alert")list=S.itens.filter(i=>["crit","warn"].includes(status(i,emp).k)&&(!q||norm(i.descricao+" "+i.codigo).includes(q)));
   const locs=S.locais.filter(l=>S.itens.some(i=>saldoOf(emp,i.id,l.id)));
   return `<div class="stack">
-  <div class="row between"><h1>Estoque${emp?" · "+esc(empName(emp)):""}</h1>${edit?`<div class="row"><button data-act="exportCsv">Exportar planilha</button><button class="primary" data-act="newItem">+ Novo item</button></div>`:""}</div>
+  <div class="row between"><div class="row" style="align-items:baseline;gap:12px"><h1>Estoque${emp?" · "+esc(empName(emp)):""}</h1>${totEstoque(emp)}</div>${edit?`<div class="row"><button data-act="exportCsv">Exportar planilha</button><button class="primary" data-act="newItem">+ Novo item</button></div>`:""}</div>
   <div class="row"><input id="fq" placeholder="Buscar por descrição ou código" value="${esc(f.q)}" style="flex:1;min-width:200px">
   <div class="chips"><button class="chip ${!f.cat?"on":""}" data-act="cat" data-id="">Todas</button>${edit?`<button class="chip ${f.cat==="__alert"?"on":""}" data-act="cat" data-id="__alert">Em alerta</button>`:""}${CATS.map(c=>`<button class="chip ${f.cat===c.k?"on":""}" data-act="cat" data-id="${c.k}">${c.n}</button>`).join("")}</div></div>
   ${list.length?`<div class="tbl"><table><thead><tr><th style="width:56px">Foto</th><th>Código</th><th>Descrição padrão</th>${locs.map(l=>`<th class="num">${esc(l.nome)}</th>`).join("")}<th class="num">Em serviço</th><th class="num">Disponível</th>${edit?'<th class="num">Mínimo</th><th>Situação</th>':""}</tr></thead><tbody>
@@ -514,7 +519,8 @@ async function lerPlanilhaRows(file){
   const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:""});
 }
 function catFrom(v){const n=norm(v);if(!n)return"";const c=CATS.find(c=>norm(c.n)===n||norm(c.k)===n||c.p===n)||CATS.find(c=>norm(c.n).includes(n)||n.includes(norm(c.n).split(" ").pop()));return c?c.k:""}
-function qtdNum(v){let t=String(v??"").trim().replace(/\s/g,"");if(!t)return NaN;if(/,/.test(t))t=t.replace(/\./g,"").replace(",",".");return Number(t)}
+function qtdNum(v){let t=String(v??"").trim().replace(/\s/g,"");if(!t)return NaN;if(/,/.test(t))t=t.replace(/\./g,"").replace(",",".");else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,"");return Number(t)}
+const ehLinhaTotal=d=>/^(SUB ?)?TOTA(L|IS)\b/.test(norm(d));
 async function lerPlanEntrada(file){
   let rows;try{rows=await lerPlanilhaRows(file)}catch(e){toast("Não consegui ler a planilha ("+e.message+").");return}
   const hi=rows.findIndex(r=>r.some(c=>/^(DESCRICAO|DESCRIMINACAO|DISCRIMINACAO|ITEM|MATERIAL|PRODUTO)/.test(norm(c))));
@@ -526,6 +532,7 @@ async function lerPlanEntrada(file){
   rows.slice(hi+1).forEach((r,i)=>{const desc=String(r[cD]||"").trim();if(!desc&&!String(r[cQ]||"").trim())return;
     const linha=hi+i+2,q=qtdNum(r[cQ]);
     if(!desc){ign.push("linha "+linha+" sem descrição");return}
+    if(ehLinhaTotal(desc)){ign.push("linha "+linha+" é o total da planilha (ignorada)");return}
     if(!(q>0)){ign.push("linha "+linha+" quantidade inválida");return}
     const cod=cK>=0?String(r[cK]||"").trim().toUpperCase():"";const it=cod?S.itens.find(x=>String(x.codigo||"").toUpperCase()===cod):null;
     if(cod&&!it)ign.push("linha "+linha+": código "+cod+" não existe, casado pela descrição");
