@@ -112,7 +112,16 @@
     (colSubs.get(col) || []).forEach((s) => { try { s.cb(colSnap(col)); } catch (e) { console.warn(e); } });
     for (const [k, set] of docSubs) { const [c, i] = k.split("|"); if (c === col && (!id || i === id)) set.forEach((s) => { try { s.cb(docSnap(c, i)); } catch (e) { console.warn(e); } }); }
   }
-  function aplicar(col, id, data) { if (!cache.has(col)) return; if (data === null) cache.get(col).delete(id); else cache.get(col).set(id, data); emit(col, id); }
+  let ultimoPerfil;
+  function aplicar(col, id, data) {
+    // quando o MEU perfil muda (acesso liberado, trocado ou removido), as outras listas
+    // foram lidas com a permissão antiga: recarrega tudo com a permissão nova.
+    if (col === "perfis" && session && session.user && id === session.user.id) {
+      const novo = data ? data.perfil : null;
+      if (novo !== ultimoPerfil) { ultimoPerfil = novo; setTimeout(() => { for (const c of [...loaded.keys()]) if (c !== "perfis") carregar(c, true).catch(() => {}); }, 300); }
+    }
+    if (!cache.has(col)) return; if (data === null) cache.get(col).delete(id); else cache.get(col).set(id, data); emit(col, id);
+  }
 
   async function carregar(col, force) {
     if (loaded.has(col) && !force) return loaded.get(col);
