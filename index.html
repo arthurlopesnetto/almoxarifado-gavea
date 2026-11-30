@@ -120,6 +120,12 @@ input.qty{width:80px;text-align:right;font-variant-numeric:tabular-nums}
 .thumb.vazio{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:10px;cursor:default;text-align:center;line-height:1.1}
 .fotoItem{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .fotoItem .prev{width:140px;height:140px;border-radius:8px;object-fit:cover;border:1px solid var(--line);background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
+.webBusca{flex-basis:100%;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--surface2)}
+.webGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px}
+.webOp{display:grid;gap:4px;padding:4px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+.webOp:hover{outline:2px solid var(--ok,#2f6b34)}
+.webOp img{width:100%;height:96px;object-fit:contain}
+.webOp span{font-size:10px;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fotoBig{max-width:100%;max-height:70vh;border-radius:8px;display:block;margin:0 auto}
 .avatar{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--surface2);color:var(--muted);font-weight:600}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;max-width:90vw;font-size:14px}
@@ -381,23 +387,47 @@ function vEstoque(){
 /* ---------- Foto do item ---------- */
 const itemFotoUrl=id=>id&&window.__itemFotoUrl?window.__itemFotoUrl(id):"";
 function thumbItem(i){const u=itemFotoUrl(i.fotoId);return u?`<img class="thumb" src="${esc(u)}" alt="" loading="lazy" data-act="verFoto" data-id="${esc(i.id)}">`:`<div class="thumb vazio">${i.fotoId?"…":"sem foto"}</div>`}
-let IF={blob:null,prev:"",remover:false};
+let IF={blob:null,prev:"",remover:false,importado:""};
+let WEB={aberto:false,q:"",res:[],status:""};
+const descartarImport=()=>{if(IF.importado&&assets&&assets.deleteItemFoto)assets.deleteItemFoto(IF.importado).catch(()=>{});IF.importado=""};
 function drawFotoItem(){const box=$("#iFotoBox");if(!box)return;const temFoto=!!IF.prev;
   box.innerHTML=`${temFoto?`<img class="prev" src="${esc(IF.prev)}" alt="Foto do item">`:`<div class="prev">Sem foto</div>`}
   <div class="stack" style="gap:8px"><label class="btn" for="iFoto">${temFoto?"Trocar foto":"Tirar ou enviar foto"}</label>
+  <button type="button" data-act="iWeb">${WEB.aberto?"Fechar busca":"Buscar foto na internet"}</button>
   ${temFoto?`<button type="button" class="ghost" data-act="iFotoRm">Remover foto</button>`:""}
-  <span class="muted" style="font-size:12px">No celular abre a câmera. A foto é reduzida automaticamente.</span></div>`}
+  <span class="muted" style="font-size:12px">No celular abre a câmera. A foto é reduzida automaticamente.</span></div>
+  ${WEB.aberto?`<div class="webBusca"><div class="row"><input id="iWebQ" value="${esc(WEB.q)}" placeholder="O que buscar" style="flex:1;min-width:180px"><button class="primary" type="button" data-act="iWebGo">Buscar</button></div>
+   ${WEB.status?`<p class="muted" style="margin:6px 0 0;font-size:13px">${esc(WEB.status)}</p>`:""}
+   ${WEB.res.length?`<div class="webGrid">${WEB.res.map((r,i)=>`<button type="button" class="webOp" data-act="iWebPick" data-i="${i}" title="${esc(r.titulo)} · ${esc(r.fonte)}"><img src="${esc(r.thumb)}" alt="" loading="lazy"><span>${esc(r.fonte)}</span></button>`).join("")}</div>
+   <p class="muted" style="margin:6px 0 0;font-size:12px">Clique na foto que mais parece com o item. As imagens são de lojas e fabricantes; use só para identificar o material.</p>`:""}</div>`:""}`}
+async function buscarWeb(){const q=($("#iWebQ")||{}).value||"";WEB.q=q.trim();if(!WEB.q){toast("Escreva o que buscar.");return}
+  WEB.status="Buscando…";WEB.res=[];drawFotoItem();
+  try{const {data,error}=await window.__sb.functions.invoke("foto-item",{body:{acao:"buscar",q:WEB.q}});
+    if(error)throw error;
+    if(!data.configurado){WEB.status="A busca na internet ainda não foi configurada. O administrador precisa cadastrar a chave da Brave Search no Supabase (veja o guia).";}
+    else{WEB.res=data.resultados||[];WEB.status=WEB.res.length?"":"Nada encontrado. Tente palavras mais simples (ex.: só o nome do material).";}
+  }catch(e){WEB.status="Não foi possível buscar agora. Tente de novo em instantes."}
+  drawFotoItem()}
+async function escolherWeb(i){const r=WEB.res[i];if(!r)return;WEB.status="Baixando a foto escolhida…";drawFotoItem();
+  for(const u of [r.url,r.thumb]){if(!u)continue;
+    try{const {data,error}=await window.__sb.functions.invoke("foto-item",{body:{acao:"importar",url:u}});
+      if(!error&&data&&data.id){descartarImport();IF.importado=data.id;IF.blob=null;IF.remover=false;IF.prev=r.thumb;WEB.aberto=false;WEB.status="";drawFotoItem();toast("Foto escolhida. Clique em Salvar item.");return}}catch(e){}}
+  WEB.status="Essa foto não pôde ser baixada (o site bloqueia). Escolha outra.";drawFotoItem()}
 document.addEventListener("change",async ev=>{const el=ev.target;
-  if(el.id==="iFoto"&&el.files[0]){try{IF.blob=await shrinkTo(el.files[0],1000);IF.prev=URL.createObjectURL(IF.blob);IF.remover=false;drawFotoItem()}catch(e){toast("Não consegui abrir essa imagem.")}el.value=""}
+  if(el.id==="iFoto"&&el.files[0]){try{IF.blob=await shrinkTo(el.files[0],1000);descartarImport();IF.prev=URL.createObjectURL(IF.blob);IF.remover=false;drawFotoItem()}catch(e){toast("Não consegui abrir essa imagem.")}el.value=""}
 });
+document.addEventListener("keydown",ev=>{if(ev.target&&ev.target.id==="iWebQ"&&ev.key==="Enter"){ev.preventDefault();buscarWeb()}});
 document.addEventListener("click",ev=>{const t=ev.target.closest("[data-act]");if(!t)return;const a=t.dataset.act;
-  if(a==="iFotoRm"){ev.stopPropagation();IF={blob:null,prev:"",remover:true};drawFotoItem()}
+  if(a==="iFotoRm"){ev.stopPropagation();descartarImport();IF={blob:null,prev:"",remover:true,importado:""};drawFotoItem()}
+  if(a==="iWeb"){ev.stopPropagation();WEB.aberto=!WEB.aberto;if(WEB.aberto&&!WEB.q)WEB.q=(($("#iDesc")||{}).value||"").trim();drawFotoItem();if(WEB.aberto&&!WEB.res.length&&WEB.q)buscarWeb()}
+  if(a==="iWebGo"){ev.stopPropagation();buscarWeb()}
+  if(a==="iWebPick"){ev.stopPropagation();escolherWeb(+t.dataset.i)}
   if(a==="verFoto"){ev.stopPropagation();ev.preventDefault();const i=itemById(t.dataset.id);if(!i)return;
     modal(`<div class="row between"><h2>${esc(i.codigo)}</h2><button class="ghost" data-act="close">Fechar</button></div><p style="margin:0">${esc(i.descricao)}</p><img class="fotoBig" src="${esc(itemFotoUrl(i.fotoId))}" alt="Foto de ${esc(i.descricao)}">`)}
 },true);
 function itemModal(item){
   const it=item||{descricao:"",categoria:"servicos",unidade:"UN",minimos:{},ativo:true};
-  IF={blob:null,prev:it.fotoId?itemFotoUrl(it.fotoId):"",remover:false};
+  IF={blob:null,prev:it.fotoId?itemFotoUrl(it.fotoId):"",remover:false,importado:""};WEB={aberto:false,q:"",res:[],status:""};
   modal(`<div class="row between"><h2>${item?esc(item.codigo):"Novo item"}</h2><button class="ghost" data-act="close">Fechar</button></div>
   <div class="fotoItem" id="iFotoBox"></div><input type="file" id="iFoto" accept="image/*" capture="environment" hidden>
   <div class="fields"><label class="field" style="grid-column:1/-1"><span>Descrição padrão</span><input id="iDesc" value="${esc(it.descricao)}"></label>
@@ -419,12 +449,13 @@ async function saveItem(id){
   const fotoAntiga=id?(itemById(id)||{}).fotoId||"":"";let fotoId=fotoAntiga;
   if(IF.blob){if(!assets||!assets.uploadItemFoto){toast("Envio de fotos indisponível; o item será salvo sem a foto nova.")}
     else{try{fotoId=(await assets.uploadItemFoto(IF.blob)).id}catch(e){toast("A foto não foi enviada ("+(e.code||e.message)+"). Confira sua conexão e tente de novo.");return}}}
+  else if(IF.importado)fotoId=IF.importado;
   else if(IF.remover)fotoId="";
   base.fotoId=fotoId;
   if(id){const {id:_x,...old}=itemById(id);if(old.categoria!==categoria)base.codigo=nextCode(categoria);await store.put("itens",id,clean({...old,...base}))}
   else{await store.put("itens",store.newId("itens"),{...base,codigo:nextCode(categoria),codigosFornecedor:[],criadoEm:new Date().toISOString()})}
   if(fotoAntiga&&fotoAntiga!==fotoId&&assets&&assets.deleteItemFoto)assets.deleteItemFoto(fotoAntiga).catch(()=>{});
-  IF={blob:null,prev:"",remover:false};closeModal();toast("Item salvo.");
+  IF={blob:null,prev:"",remover:false,importado:""};closeModal();toast("Item salvo.");
 }
 function ajusteModal(it){
   const emp=S.emp||(S.empresas[0]||{}).id;
