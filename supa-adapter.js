@@ -249,7 +249,34 @@
       return { id };
     },
     async delete(id) { const { error } = await sb.storage.from("arquivos").remove([id]); if (error) throw errOf(error); urls.delete(id); },
+    // fotos dos itens do estoque: bucket próprio, visível para todo o time
+    async uploadItemFoto(blob) {
+      const id = newId() + ".jpg";
+      const { error } = await sb.storage.from(BK_ITENS).upload(id, blob, { contentType: blob.type || "image/jpeg", upsert: false });
+      if (error) throw errOf(error);
+      const { data } = await sb.storage.from(BK_ITENS).createSignedUrl(id, 60 * 60 * 12); if (data) urlsItens.set(id, data.signedUrl);
+      return { id };
+    },
+    async deleteItemFoto(id) { const { error } = await sb.storage.from(BK_ITENS).remove([id]); if (error) throw errOf(error); urlsItens.delete(id); },
   };
+
+  /* ------------------------------------------------------------ fotos dos itens */
+  const BK_ITENS = "fotos-itens";
+  const urlsItens = new Map(), pedindoItens = new Set();
+  let tRefreshItens = null;
+  function pedirUrlsItens(ids) {
+    const falta = ids.filter((i) => i && !urlsItens.has(i) && !pedindoItens.has(i)); if (!falta.length) return;
+    falta.forEach((i) => pedindoItens.add(i));
+    sb.storage.from(BK_ITENS).createSignedUrls(falta, 60 * 60 * 12).then(({ data }) => {
+      (data || []).forEach((r) => { if (r.signedUrl) urlsItens.set(r.path, r.signedUrl); });
+      falta.forEach((i) => pedindoItens.delete(i));
+      clearTimeout(tRefreshItens); tRefreshItens = setTimeout(() => { if (typeof window.refresh === "function") window.refresh(); }, 30);
+    }).catch(() => falta.forEach((i) => pedindoItens.delete(i)));
+  }
+  window.__itemFotoUrl = (id) => { if (!id) return ""; if (urlsItens.has(id)) return urlsItens.get(id); pedirUrlsItens([id]); return ""; };
+  const preCarregarItens = () => { const m = cache.get("itens"); if (m) pedirUrlsItens([...m.values()].map((d) => d && d.fotoId).filter(Boolean)); };
+  if (!colSubs.has("itens")) colSubs.set("itens", new Set());
+  colSubs.get("itens").add({ cb: preCarregarItens });
 
   /* ------------------------------------------------------------ downloads */
   const downloads = {

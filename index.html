@@ -116,6 +116,11 @@ input.qty{width:80px;text-align:right;font-variant-numeric:tabular-nums}
 .person-h{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
 .person-h h2{font-size:20px}
 .locs{font-size:12px;color:var(--muted)}
+.thumb{width:44px;height:44px;border-radius:6px;object-fit:cover;display:block;border:1px solid var(--line);background:var(--surface2);cursor:zoom-in}
+.thumb.vazio{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:10px;cursor:default;text-align:center;line-height:1.1}
+.fotoItem{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.fotoItem .prev{width:140px;height:140px;border-radius:8px;object-fit:cover;border:1px solid var(--line);background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
+.fotoBig{max-width:100%;max-height:70vh;border-radius:8px;display:block;margin:0 auto}
 .avatar{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--surface2);color:var(--muted);font-weight:600}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;max-width:90vw;font-size:14px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp 1s linear infinite}
@@ -368,14 +373,33 @@ function vEstoque(){
   <div class="row between"><h1>Estoque${emp?" · "+esc(empName(emp)):""}</h1>${edit?`<div class="row"><button data-act="exportCsv">Exportar planilha</button><button class="primary" data-act="newItem">+ Novo item</button></div>`:""}</div>
   <div class="row"><input id="fq" placeholder="Buscar por descrição ou código" value="${esc(f.q)}" style="flex:1;min-width:200px">
   <div class="chips"><button class="chip ${!f.cat?"on":""}" data-act="cat" data-id="">Todas</button>${edit?`<button class="chip ${f.cat==="__alert"?"on":""}" data-act="cat" data-id="__alert">Em alerta</button>`:""}${CATS.map(c=>`<button class="chip ${f.cat===c.k?"on":""}" data-act="cat" data-id="${c.k}">${c.n}</button>`).join("")}</div></div>
-  ${list.length?`<div class="tbl"><table><thead><tr><th>Código</th><th>Descrição padrão</th>${locs.map(l=>`<th class="num">${esc(l.nome)}</th>`).join("")}<th class="num">Em serviço</th><th class="num">Disponível</th>${edit?'<th class="num">Mínimo</th><th>Situação</th>':""}</tr></thead><tbody>
-  ${list.map(i=>{const st=status(i,emp);return `<tr class="${edit?"click":""}" ${edit?`data-act="editItem" data-id="${esc(i.id)}"`:""}><td class="code">${esc(i.codigo)}</td><td>${esc(i.descricao)}${i.ativo===false?' <span class="pill neu">inativo</span>':""}<div class="locs">${esc(catName(i.categoria))}</div></td>${locs.map(l=>`<td class="num mono">${fmtZ(saldoOf(emp,i.id,l.id))}</td>`).join("")}<td class="num mono">${fmtZ(emServico(emp,i.id))}</td><td class="num"><b>${fmt(saldoOf(emp,i.id))}</b> <span class="muted">${esc(i.unidade)}</span></td>${edit?`<td class="num mono">${fmtZ(minOf(i,emp))}</td><td><span class="pill ${st.k}">${st.t}</span></td>`:""}</tr>`}).join("")}
+  ${list.length?`<div class="tbl"><table><thead><tr><th style="width:56px">Foto</th><th>Código</th><th>Descrição padrão</th>${locs.map(l=>`<th class="num">${esc(l.nome)}</th>`).join("")}<th class="num">Em serviço</th><th class="num">Disponível</th>${edit?'<th class="num">Mínimo</th><th>Situação</th>':""}</tr></thead><tbody>
+  ${list.map(i=>{const st=status(i,emp);return `<tr class="${edit?"click":""}" ${edit?`data-act="editItem" data-id="${esc(i.id)}"`:""}><td>${thumbItem(i)}</td><td class="code">${esc(i.codigo)}</td><td>${esc(i.descricao)}${i.ativo===false?' <span class="pill neu">inativo</span>':""}<div class="locs">${esc(catName(i.categoria))}</div></td>${locs.map(l=>`<td class="num mono">${fmtZ(saldoOf(emp,i.id,l.id))}</td>`).join("")}<td class="num mono">${fmtZ(emServico(emp,i.id))}</td><td class="num"><b>${fmt(saldoOf(emp,i.id))}</b> <span class="muted">${esc(i.unidade)}</span></td>${edit?`<td class="num mono">${fmtZ(minOf(i,emp))}</td><td><span class="pill ${st.k}">${st.t}</span></td>`:""}</tr>`}).join("")}
   </tbody></table></div>`:`<div class="panel empty">Nenhum item encontrado.</div>`}
   <p class="muted" style="font-size:13px;margin:0">Disponível é o que está nos locais de estoque. O material em serviço fica com as pessoas até ser devolvido e conferido. ${edit?"Clique em um item para editar a descrição, o mínimo por empresa ou ajustar o saldo.":""}</p></div>`;
 }
+/* ---------- Foto do item ---------- */
+const itemFotoUrl=id=>id&&window.__itemFotoUrl?window.__itemFotoUrl(id):"";
+function thumbItem(i){const u=itemFotoUrl(i.fotoId);return u?`<img class="thumb" src="${esc(u)}" alt="" loading="lazy" data-act="verFoto" data-id="${esc(i.id)}">`:`<div class="thumb vazio">${i.fotoId?"…":"sem foto"}</div>`}
+let IF={blob:null,prev:"",remover:false};
+function drawFotoItem(){const box=$("#iFotoBox");if(!box)return;const temFoto=!!IF.prev;
+  box.innerHTML=`${temFoto?`<img class="prev" src="${esc(IF.prev)}" alt="Foto do item">`:`<div class="prev">Sem foto</div>`}
+  <div class="stack" style="gap:8px"><label class="btn" for="iFoto">${temFoto?"Trocar foto":"Tirar ou enviar foto"}</label>
+  ${temFoto?`<button type="button" class="ghost" data-act="iFotoRm">Remover foto</button>`:""}
+  <span class="muted" style="font-size:12px">No celular abre a câmera. A foto é reduzida automaticamente.</span></div>`}
+document.addEventListener("change",async ev=>{const el=ev.target;
+  if(el.id==="iFoto"&&el.files[0]){try{IF.blob=await shrinkTo(el.files[0],1000);IF.prev=URL.createObjectURL(IF.blob);IF.remover=false;drawFotoItem()}catch(e){toast("Não consegui abrir essa imagem.")}el.value=""}
+});
+document.addEventListener("click",ev=>{const t=ev.target.closest("[data-act]");if(!t)return;const a=t.dataset.act;
+  if(a==="iFotoRm"){ev.stopPropagation();IF={blob:null,prev:"",remover:true};drawFotoItem()}
+  if(a==="verFoto"){ev.stopPropagation();ev.preventDefault();const i=itemById(t.dataset.id);if(!i)return;
+    modal(`<div class="row between"><h2>${esc(i.codigo)}</h2><button class="ghost" data-act="close">Fechar</button></div><p style="margin:0">${esc(i.descricao)}</p><img class="fotoBig" src="${esc(itemFotoUrl(i.fotoId))}" alt="Foto de ${esc(i.descricao)}">`)}
+},true);
 function itemModal(item){
   const it=item||{descricao:"",categoria:"servicos",unidade:"UN",minimos:{},ativo:true};
+  IF={blob:null,prev:it.fotoId?itemFotoUrl(it.fotoId):"",remover:false};
   modal(`<div class="row between"><h2>${item?esc(item.codigo):"Novo item"}</h2><button class="ghost" data-act="close">Fechar</button></div>
+  <div class="fotoItem" id="iFotoBox"></div><input type="file" id="iFoto" accept="image/*" capture="environment" hidden>
   <div class="fields"><label class="field" style="grid-column:1/-1"><span>Descrição padrão</span><input id="iDesc" value="${esc(it.descricao)}"></label>
   <label class="field"><span>Categoria</span><select id="iCat">${CATS.map(c=>`<option value="${c.k}" ${c.k===it.categoria?"selected":""}>${c.n}</option>`).join("")}</select></label>
   <label class="field"><span>Unidade</span><select id="iUn">${UNITS.map(u=>`<option ${u===it.unidade?"selected":""}>${u}</option>`).join("")}</select></label>
@@ -385,15 +409,22 @@ function itemModal(item){
   <h3>Estoque mínimo por empresa</h3>
   <div class="fields">${S.empresas.map(e=>`<label class="field"><span>${esc(e.nome)} <span class="mono">(disp. ${fmt(saldoOf(e.id,it.id||"-"))})</span></span><input class="qty" style="width:100%" data-min="${esc(e.id)}" inputmode="decimal" value="${esc((it.minimos||{})[e.id]??"")}" placeholder="0"></label>`).join("")}</div>
   <div class="row between">${item?`<button data-act="ajuste" data-id="${esc(item.id)}">Ajustar saldo (inventário)</button>`:"<span></span>"}<button class="primary" data-act="saveItem" data-id="${esc(item?item.id:"")}">Salvar item</button></div>`);
+  drawFotoItem();
 }
 async function saveItem(id){
   const d=$("#iDesc").value.trim().toUpperCase();if(!d){toast("Informe a descrição do item.");return}
   const categoria=$("#iCat").value,minimos={};document.querySelectorAll("[data-min]").forEach(i=>{if(i.value!=="")minimos[i.dataset.min]=num(i.value)});
   const dup=S.itens.find(i=>i.id!==id&&norm(i.descricao)===norm(d));if(dup){toast("Já existe "+dup.codigo+" com essa descrição.");return}
   const base={descricao:d,categoria,unidade:$("#iUn").value,ncm:$("#iNcm").value.trim(),ativo:$("#iAtivo").value==="1",minimos};
+  const fotoAntiga=id?(itemById(id)||{}).fotoId||"":"";let fotoId=fotoAntiga;
+  if(IF.blob){if(!assets||!assets.uploadItemFoto){toast("Envio de fotos indisponível; o item será salvo sem a foto nova.")}
+    else{try{fotoId=(await assets.uploadItemFoto(IF.blob)).id}catch(e){toast("A foto não foi enviada ("+(e.code||e.message)+"). Confira sua conexão e tente de novo.");return}}}
+  else if(IF.remover)fotoId="";
+  base.fotoId=fotoId;
   if(id){const {id:_x,...old}=itemById(id);if(old.categoria!==categoria)base.codigo=nextCode(categoria);await store.put("itens",id,clean({...old,...base}))}
   else{await store.put("itens",store.newId("itens"),{...base,codigo:nextCode(categoria),codigosFornecedor:[],criadoEm:new Date().toISOString()})}
-  closeModal();toast("Item salvo.");
+  if(fotoAntiga&&fotoAntiga!==fotoId&&assets&&assets.deleteItemFoto)assets.deleteItemFoto(fotoAntiga).catch(()=>{});
+  IF={blob:null,prev:"",remover:false};closeModal();toast("Item salvo.");
 }
 function ajusteModal(it){
   const emp=S.emp||(S.empresas[0]||{}).id;
