@@ -529,8 +529,9 @@ const ehColDesc=h=>/\b(DESCRICAO|DESCRIMINACAO|DISCRIMINACAO)\b/.test(h)||/^(ITE
 function itemPorSerie(descBase,serie){const s=String(serie).trim().toUpperCase();if(!s)return null;
   const mesmoNum=d=>{const m=norm(d).match(/(?:^|\s|-)([A-Z0-9]+)$/);if(!m)return false;return /^\d+$/.test(s)&&/^\d+$/.test(m[1])?Number(m[1])===Number(s):m[1]===s};
   const semSerie=d=>norm(d).replace(/\s*(-|N|NO|N\.)?\s*(SERIE\s*)?[A-Z0-9]+$/,"");
-  return S.itens.find(x=>String(x.serie||"").toUpperCase()===s&&similar(semSerie(x.descricao),descBase)>=0.3)
-   ||S.itens.find(x=>!x.serie&&mesmoNum(x.descricao)&&similar(semSerie(x.descricao),descBase)>=0.3)||null}
+  const parecido=d=>{const a=semSerie(d);return similar(a,descBase)>=0.3||(a.split(" ")[0]&&a.split(" ")[0]===norm(descBase).split(" ")[0])};
+  return S.itens.find(x=>String(x.serie||"").toUpperCase()===s&&parecido(x.descricao))
+   ||S.itens.find(x=>!x.serie&&mesmoNum(x.descricao)&&parecido(x.descricao))||null}
 const fotoDoDrive=u=>{const m=String(u||"").match(/(?:\/file\/d\/|[?&]id=)([\w-]{20,})/);return m?"https://drive.google.com/thumbnail?id="+m[1]+"&sz=w200":""};
 async function lerPlanEntrada(file,nomeExibido){
   const nome=nomeExibido||file.name;
