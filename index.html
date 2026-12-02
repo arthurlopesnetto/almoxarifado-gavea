@@ -421,7 +421,8 @@ async function escolherWeb(i){const r=WEB.res[i];if(!r)return;WEB.status="Baixan
 document.addEventListener("change",async ev=>{const el=ev.target;
   if(el.id==="iFoto"&&el.files[0]){try{IF.blob=await shrinkTo(el.files[0],1000);descartarImport();IF.prev=URL.createObjectURL(IF.blob);IF.remover=false;drawFotoItem()}catch(e){toast("Não consegui abrir essa imagem.")}el.value=""}
 });
-document.addEventListener("keydown",ev=>{if(ev.target&&ev.target.id==="iWebQ"&&ev.key==="Enter"){ev.preventDefault();buscarWeb()}});
+document.addEventListener("keydown",ev=>{if(ev.target&&ev.target.id==="iWebQ"&&ev.key==="Enter"){ev.preventDefault();buscarWeb()}
+  if(ev.target&&ev.target.id==="eLink"&&ev.key==="Enter"){ev.preventDefault();lerLinkEntrada()}});
 document.addEventListener("click",ev=>{const t=ev.target.closest("[data-act]");if(!t)return;const a=t.dataset.act;
   if(a==="iFotoRm"){ev.stopPropagation();descartarImport();IF={blob:null,prev:"",remover:true,importado:""};drawFotoItem()}
   if(a==="iWeb"){ev.stopPropagation();WEB.aberto=!WEB.aberto;if(WEB.aberto&&!WEB.q)WEB.q=(($("#iDesc")||{}).value||"").trim();drawFotoItem();if(WEB.aberto&&!WEB.res.length&&WEB.q)buscarWeb()}
@@ -488,19 +489,21 @@ function vEntrada(){
    <label class="source" for="fFoto" ${canImages?"":'style="opacity:.55"'}><span class="tag">FOTO</span><b>Foto do material</b><span>${canImages?"Tire ou envie a foto. O Claude identifica e escreve a descrição padrão.":"Leitura automática desligada neste site. O administrador pode ligar (veja o guia)."}</span></label>
    <button class="source" data-act="addManual"><span class="tag">MANUAL</span><b>Digitar item</b><span>Busque um item do cadastro ou crie um novo. Serve também para o inventário inicial.</span></button>
    <label class="source" for="fPlan"><span class="tag">PLANILHA</span><b>Importar planilha</b><span>Excel (.xlsx) ou .csv com descrição e quantidade. Os itens entram na lista para conferir. <a href="#" data-act="modeloEntrada" style="color:var(--accent);font-weight:600">Baixar modelo</a></span></label>
+   <div class="source" style="cursor:default"><span class="tag">LINK</span><b>Google Sheets ou Drive</b><span>Cole o link da planilha do Google (inclusive respostas de formulário, com nº de série e foto) ou de um arquivo do Drive (.xlsx, .csv ou XML da nota).</span>
+    <div class="row" style="gap:6px;flex-wrap:nowrap"><input id="eLink" placeholder="https://docs.google.com/…" style="flex:1;min-width:0"><button type="button" data-act="lerLink">Ler</button></div></div>
   </div>
   <input type="file" id="fPlan" accept=".xlsx,.xls,.csv,text/csv" hidden>
   <input type="file" id="fNf" accept=".xml,.html,.htm,text/xml,text/html" hidden>
   <input type="file" id="fFoto" accept="image/*" capture="environment" hidden>
   <div id="busy"></div>
   ${info?`<div class="banner info"><b>NF ${esc(info.numero||"s/n")}</b> · ${esc(info.emitente||"")} ${info.cnpjEmit?`<span class="mono">(${esc(info.cnpjEmit)})</span>`:""}${info.aviso?`<div style="color:var(--warn);margin-top:4px">${esc(info.aviso)}</div>`:""}</div>`:""}
-  ${S.planInfo?`<div class="banner info"><b>Planilha ${esc(S.planInfo.nome)}</b> · ${S.planInfo.ok} ${S.planInfo.ok===1?"linha entrou":"linhas entraram"} na lista. Confira antes de dar entrada.${S.planInfo.ign.length?`<div style="color:var(--warn);margin-top:4px">${S.planInfo.ign.length} ignorada(s): ${esc(S.planInfo.ign.slice(0,6).join("; "))}${S.planInfo.ign.length>6?"…":""}</div>`:""}</div>`:""}
+  ${S.planInfo?`<div class="banner info"><b>Planilha ${esc(S.planInfo.nome)}</b> · ${S.planInfo.ok} ${S.planInfo.ok===1?"linha entrou":"linhas entraram"} na lista. Confira antes de dar entrada.${(S.planInfo.notas||[]).length?`<div class="muted" style="margin-top:4px">${esc(S.planInfo.notas.join(" · "))}</div>`:""}${S.planInfo.ign.length?`<div style="color:var(--warn);margin-top:4px">${S.planInfo.ign.length} ignorada(s): ${esc(S.planInfo.ign.slice(0,6).join("; "))}${S.planInfo.ign.length>6?"…":""}</div>`:""}</div>`:""}
   ${st.length?`<div class="tbl"><table><thead><tr><th style="min-width:300px">Item no estoque</th><th>Categoria</th><th class="num">Qtd</th><th>Und</th><th></th></tr></thead><tbody>
-   ${st.map((l,ix)=>{const it=l.itemId&&itemById(l.itemId);return `<tr><td><input list="dlItens" id="sd${ix}" data-stage="desc" data-ix="${ix}" value="${esc(it?itemLabel(it):l.descricao)}" style="width:100%">
-    ${l.origem?`<div class="srcdesc">Na origem: ${esc(l.origem)}</div>`:""}
-    ${it?`<div class="linked">✓ Item existente ${esc(it.codigo)}</div>`:`<div class="newitem">Novo item: será cadastrado com essa descrição</div>`}</td>
+   ${st.map((l,ix)=>{const it=l.itemId&&itemById(l.itemId);const th=l.fotoUrl?(fotoDoDrive(l.fotoUrl)||l.fotoUrl):"";return `<tr${l.soFoto?' class="soFoto"':""}><td><div class="row" style="gap:8px;flex-wrap:nowrap;align-items:flex-start">${th?`<img class="thumb" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='&lt;div class=&quot;thumb vazio&quot;&gt;foto no Drive&lt;/div&gt;'">`:""}<div style="flex:1;min-width:0"><input list="dlItens" id="sd${ix}" data-stage="desc" data-ix="${ix}" value="${esc(it?itemLabel(it):l.descricao)}" style="width:100%">
+    ${l.origem?`<div class="srcdesc">Na origem: ${esc(l.origem)}</div>`:""}${l.serie?`<div class="srcdesc">Nº de série: ${esc(l.serie)}</div>`:""}
+    ${l.soFoto?`<div class="linked">✓ ${esc(it.codigo)} já está no estoque: não soma quantidade${l.fotoUrl?", só troca a foto pela da planilha":""}</div>`:it?`<div class="linked">✓ Item existente ${esc(it.codigo)}${l.fotoUrl?" · a foto da planilha substitui a atual":""}</div>`:`<div class="newitem">Novo item: será cadastrado com essa descrição${l.fotoUrl?" e a foto da planilha":""}</div>`}</div></div></td>
     <td>${it?`<span class="muted" style="font-size:13px">${esc(catName(it.categoria))}</span>`:`<select data-stage="cat" data-ix="${ix}">${CATS.map(c=>`<option value="${c.k}" ${c.k===l.categoria?"selected":""}>${c.n}</option>`).join("")}</select>`}</td>
-    <td class="num"><input class="qty" id="sq${ix}" data-stage="qtd" data-ix="${ix}" inputmode="decimal" value="${esc(l.qtd)}"></td>
+    <td class="num">${l.soFoto?'<span class="muted">—</span>':`<input class="qty" id="sq${ix}" data-stage="qtd" data-ix="${ix}" inputmode="decimal" value="${esc(l.qtd)}">`}</td>
     <td>${it?esc(it.unidade):`<select data-stage="un" data-ix="${ix}">${UNITS.map(u=>`<option ${u===l.unidade?"selected":""}>${u}</option>`).join("")}</select>`}</td>
     <td><button class="ghost" data-act="rmStage" data-ix="${ix}" aria-label="Remover linha">✕</button></td></tr>`}).join("")}
   </tbody></table></div>
@@ -508,7 +511,7 @@ function vEntrada(){
   <div class="fields"><label class="field"><span>Data</span><input type="date" id="eData" value="${esc(S.eData||today())}"></label>
   <label class="field"><span>Documento / observação</span><input id="eObs" value="${esc(S.eObs||(info&&info.numero?"NF "+info.numero:""))}" placeholder="Ex.: NF 1234, inventário inicial"></label></div>
   <div class="dock"><div class="row between"><div class="row">${canSample?`<button data-act="padronizarStage">Padronizar e vincular com Claude</button>`:""}<button class="ghost" data-act="clearStage">Limpar lista</button></div>
-   <button class="primary big" data-act="confirmEntrada">Dar entrada em ${st.length} ${st.length===1?"item":"itens"}</button></div></div>`
+   ${(()=>{const n=st.filter(l=>!l.soFoto).length;return `<button class="primary big" data-act="confirmEntrada">${n?`Dar entrada em ${n} ${n===1?"item":"itens"}`:"Atualizar fotos"}</button>`})()}</div></div>`
   :`<div class="panel empty">A lista de entrada está vazia. Escolha uma das opções acima.</div>`}
   </div>`;
 }
@@ -521,30 +524,67 @@ async function lerPlanilhaRows(file){
 function catFrom(v){const n=norm(v);if(!n)return"";const c=CATS.find(c=>norm(c.n)===n||norm(c.k)===n||c.p===n)||CATS.find(c=>norm(c.n).includes(n)||n.includes(norm(c.n).split(" ").pop()));return c?c.k:""}
 function qtdNum(v){let t=String(v??"").trim().replace(/\s/g,"");if(!t)return NaN;if(/,/.test(t))t=t.replace(/\./g,"").replace(",",".");else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,"");return Number(t)}
 const ehLinhaTotal=d=>/^(SUB ?)?TOTA(L|IS)\b/.test(norm(d));
-async function lerPlanEntrada(file){
+const ehColDesc=h=>/\b(DESCRICAO|DESCRIMINACAO|DISCRIMINACAO)\b/.test(h)||/^(ITEM|MATERIAL|PRODUTO|NOME DO ITEM)\b/.test(h);
+// item com número de série: procura pelo campo serie ou pelo nº no fim da descrição (cadastros antigos, ex.: "MARTELETE - 0008")
+function itemPorSerie(descBase,serie){const s=String(serie).trim().toUpperCase();if(!s)return null;
+  const mesmoNum=d=>{const m=norm(d).match(/(?:^|\s|-)([A-Z0-9]+)$/);if(!m)return false;return /^\d+$/.test(s)&&/^\d+$/.test(m[1])?Number(m[1])===Number(s):m[1]===s};
+  const semSerie=d=>norm(d).replace(/\s*(-|N|NO|N\.)?\s*(SERIE\s*)?[A-Z0-9]+$/,"");
+  return S.itens.find(x=>String(x.serie||"").toUpperCase()===s&&similar(semSerie(x.descricao),descBase)>=0.3)
+   ||S.itens.find(x=>!x.serie&&mesmoNum(x.descricao)&&similar(semSerie(x.descricao),descBase)>=0.3)||null}
+const fotoDoDrive=u=>{const m=String(u||"").match(/(?:\/file\/d\/|[?&]id=)([\w-]{20,})/);return m?"https://drive.google.com/thumbnail?id="+m[1]+"&sz=w200":""};
+async function lerPlanEntrada(file,nomeExibido){
+  const nome=nomeExibido||file.name;
   let rows;try{rows=await lerPlanilhaRows(file)}catch(e){toast("Não consegui ler a planilha ("+e.message+").");return}
-  const hi=rows.findIndex(r=>r.some(c=>/^(DESCRICAO|DESCRIMINACAO|DISCRIMINACAO|ITEM|MATERIAL|PRODUTO)/.test(norm(c))));
+  const hi=rows.findIndex(r=>r.some(c=>ehColDesc(norm(c))));
   if(hi<0){toast("Não achei a coluna Descrição na planilha. Use o modelo.");return}
   const H=rows[hi].map(c=>norm(c));const col=re=>H.findIndex(h=>re.test(h));
-  const cD=col(/^(DESCRICAO|DESCRIMINACAO|DISCRIMINACAO|ITEM|MATERIAL|PRODUTO)/),cQ=col(/^(QUANTIDADE|QTD|QTDE|QUANT)/),cU=col(/^(UNIDADE|UND|UN|UNID)$/),cC=col(/^CATEGORIA/),cK=col(/^(CODIGO|COD)/);
-  if(cQ<0){toast("Não achei a coluna Quantidade na planilha. Use o modelo.");return}
-  const lines=[],ign=[];
-  rows.slice(hi+1).forEach((r,i)=>{const desc=String(r[cD]||"").trim();if(!desc&&!String(r[cQ]||"").trim())return;
-    const linha=hi+i+2,q=qtdNum(r[cQ]);
+  let cD=H.findIndex(h=>/\b(DESCRICAO|DESCRIMINACAO|DISCRIMINACAO)\b/.test(h));if(cD<0)cD=H.findIndex(h=>/^(ITEM|MATERIAL|PRODUTO|NOME DO ITEM)\b/.test(h));
+  const cQ=col(/^(QUANTIDADE|QTD|QTDE|QUANT)/),cU=col(/^(UNIDADE|UND|UN|UNID)$/),cC=col(/^CATEGORIA/),cK=col(/^(CODIGO|COD)\b/),
+    cS=col(/\bSERIE\b|\bPATRIMONIO\b|^TAG\b/),cF=col(/\b(FOTO|FOTOS|IMAGEM|PHOTO)\b/);
+  const semQtd=cQ<0;
+  if(semQtd&&cS<0){toast("Não achei a coluna Quantidade na planilha. Use o modelo.");return}
+  const lines=[],ign=[],series=new Set();
+  rows.slice(hi+1).forEach((r,i)=>{let desc=String(r[cD]||"").replace(/\s+/g," ").replace(/[\s\-–—]+$/,"").trim();if(!desc&&!(cQ>=0&&String(r[cQ]||"").trim()))return;
+    const linha=hi+i+2,q=semQtd?1:qtdNum(r[cQ]);
     if(!desc){ign.push("linha "+linha+" sem descrição");return}
     if(ehLinhaTotal(desc)){ign.push("linha "+linha+" é o total da planilha (ignorada)");return}
     if(!(q>0)){ign.push("linha "+linha+" quantidade inválida");return}
-    const cod=cK>=0?String(r[cK]||"").trim().toUpperCase():"";const it=cod?S.itens.find(x=>String(x.codigo||"").toUpperCase()===cod):null;
+    const serie=cS>=0?String(r[cS]||"").trim().toUpperCase():"";
+    if(serie&&series.has(serie)){ign.push("linha "+linha+": nº de série "+serie+" repetido na planilha");return}
+    if(serie)series.add(serie);
+    const fotoUrl=cF>=0?((String(r[cF]||"").match(/https?:\/\/[^\s,;]+/)||[])[0]||""):"";
+    const cod=cK>=0?String(r[cK]||"").trim().toUpperCase():"";let it=cod?S.itens.find(x=>String(x.codigo||"").toUpperCase()===cod):null;
     if(cod&&!it)ign.push("linha "+linha+": código "+cod+" não existe, casado pela descrição");
-    lines.push({descricao:desc.toUpperCase(),origem:"",qtd:q,unidade:cU>=0?String(r[cU]||""):"UN",categoria:(cC>=0&&catFrom(r[cC]))||"",itemId:it?it.id:null})});
-  if(!lines.length){S.planInfo={nome:file.name,ok:0,ign};refresh();toast("Nenhuma linha válida na planilha.");return}
-  S.planInfo={nome:file.name,ok:lines.length,ign};if(!S.eObs)S.eObs="Planilha "+file.name;
+    desc=desc.toUpperCase();
+    if(!it&&serie)it=itemPorSerie(desc,serie);
+    const soFoto=!!(it&&serie&&(saldoOf(null,it.id)+emServico(null,it.id))>0);
+    lines.push({descricao:serie?desc+" - Nº "+serie:desc,origem:"",qtd:serie?1:q,unidade:cU>=0?String(r[cU]||""):"UN",categoria:(cC>=0&&catFrom(r[cC]))||"",itemId:it?it.id:null,serie,fotoUrl,soFoto,semMatch:!!serie})});
+  if(!lines.length){S.planInfo={nome,ok:0,ign};refresh();toast("Nenhuma linha válida na planilha.");return}
+  const nFoto=lines.filter(l=>l.fotoUrl).length,nSo=lines.filter(l=>l.soFoto).length;
+  const notas=[];if(semQtd)notas.push("sem coluna de quantidade: 1 unidade por linha");if(nFoto)notas.push(nFoto+" com foto");if(nSo)notas.push(nSo+" nº de série já no estoque (só atualiza a foto)");
+  S.planInfo={nome,ok:lines.length,ign,notas};if(!S.eObs)S.eObs="Planilha "+nome;
   addStage(lines.map(l=>({...l,categoria:l.categoria||guessCat(l.descricao)})));
   toast(lines.length+" itens da planilha na lista. Confira e dê entrada.");
 }
+async function lerLinkEntrada(){
+  const url=(($("#eLink")||{}).value||"").trim();if(!url){toast("Cole o link da planilha ou do arquivo.");return}
+  if(!/^https?:\/\/(docs|drive)\.google\.com\//i.test(url)&&!/drive\.usercontent\.google\.com/i.test(url)){toast("Use um link do Google Sheets ou do Google Drive.");return}
+  busy("Lendo o link…");
+  try{const {data,error}=await window.__sb.functions.invoke("importar-link",{body:{url}});
+    if(error){let c="";try{c=(await error.context.json()).error}catch(x){}
+      const msg={sem_acesso:"Não consegui abrir esse link. No Google, clique em Compartilhar e deixe como “Qualquer pessoa com o link · Leitor” (a planilha e a pasta das fotos).",pasta:"Esse é o link de uma pasta. Abra a planilha ou o arquivo e copie o link dele.",link_nao_suportado:"Esse tipo de link não é aceito. Use o link de uma planilha do Google Sheets ou de um arquivo do Drive.",tipo_nao_suportado:"O arquivo do Drive precisa ser .xlsx, .csv ou o XML da nota.",arquivo_grande:"O arquivo passa de 10 MB.",sem_permissao:"Só administrador ou conferente pode dar entrada."}[c]||"Não foi possível ler o link agora. Tente de novo.";
+      busy("");toast(msg);return}
+    const mime={csv:"text/csv",xml:"text/xml",html:"text/html",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",xls:"application/vnd.ms-excel"}[data.tipo]||"";
+    const conteudo=data.texto!=null?[data.texto]:[Uint8Array.from(atob(data.b64),c=>c.charCodeAt(0))];
+    const file=new File(conteudo,data.nome,{type:mime});busy("");
+    if(data.tipo==="xml"||data.tipo==="html"){await readNf(file)}
+    else{await lerPlanEntrada(file,/docs\.google\.com\/spreadsheets/.test(url)?"do Google Sheets":data.nome)}
+    const inp=$("#eLink");if(inp)inp.value="";
+  }catch(e){busy("");toast("Não foi possível ler o link ("+(e.message||e)+").")}
+}
 function addStage(lines){
-  for(const l of lines){const m=l.itemId?null:bestMatch(l.descricao,l.fornKey);
-    S.stage.push({descricao:l.descricao,origem:l.origem||"",qtd:l.qtd??1,unidade:unitNorm(l.unidade||"UN"),categoria:l.categoria||guessCat(l.descricao),itemId:l.itemId||(m?m.item.id:null),fornKey:l.fornKey||""})}
+  for(const l of lines){const m=(l.itemId||l.semMatch)?null:bestMatch(l.descricao,l.fornKey);
+    S.stage.push({descricao:l.descricao,origem:l.origem||"",qtd:l.qtd??1,unidade:unitNorm(l.unidade||"UN"),categoria:l.categoria||guessCat(l.descricao),itemId:l.itemId||(m?m.item.id:null),fornKey:l.fornKey||"",serie:l.serie||"",fotoUrl:l.fotoUrl||"",soFoto:!!l.soFoto})}
   refresh();
 }
 function guessCat(d){const n=norm(d);
@@ -633,24 +673,37 @@ function stageInput(el){const l=S.stage[+el.dataset.ix];if(!l)return;const f=el.
   else if(f==="qtd")l.qtd=el.value;else if(f==="cat")l.categoria=el.value;else if(f==="un")l.unidade=el.value}
 async function confirmEntrada(btn){
   syncStage();if(!S.stage.length)return;
-  for(const l of S.stage){if(!(num(l.qtd)>0)){toast("Informe a quantidade de todas as linhas.");return}if(!l.itemId&&!norm(l.descricao)){toast("Há linha sem descrição.");return}}
+  for(const l of S.stage){if(l.soFoto)continue;if(!(num(l.qtd)>0)){toast("Informe a quantidade de todas as linhas.");return}if(!l.itemId&&!norm(l.descricao)){toast("Há linha sem descrição.");return}}
   const local=($("#eLocal")||{}).value||DEF_LOCAL;S.eObs=($("#eObs")||{}).value||"";S.eData=($("#eData")||{}).value||today();
+  if(!S.stage.some(l=>!l.soFoto)){await doConfirmEntrada(btn,"",local);return}
   signThen("Assinar recebimento",`<p style="margin:0">Entrada de ${S.stage.length} ${S.stage.length===1?"item":"itens"} em <b>${esc(locName(local))}</b> · ${esc(empName(S.emp))}</p>`,sig=>doConfirmEntrada(btn,sig,local));
 }
 async function doConfirmEntrada(btn,sig,localSel){
   btn.disabled=true;btn.innerHTML='<span class="spin"></span> Gravando…';
   try{
-    const created=[],linhas=[];
+    const created=[],linhas=[],fotos=[];
     for(const l of S.stage){
       let it=l.itemId&&itemById(l.itemId);
       if(!it){const dupe=S.itens.concat(created).find(i=>norm(i.descricao)===norm(l.descricao));
-        if(dupe)it=dupe;else{const id=store.newId("itens");it={id,codigo:nextCode(l.categoria,created),descricao:l.descricao.trim().toUpperCase(),categoria:l.categoria,unidade:l.unidade,minimos:{},ativo:true,codigosFornecedor:l.fornKey?[l.fornKey]:[],criadoEm:new Date().toISOString()};created.push(it);const{id:_,...body}=it;await store.put("itens",id,body)}}
+        if(dupe)it=dupe;else{const id=store.newId("itens");it={id,codigo:nextCode(l.categoria,created),descricao:l.descricao.trim().toUpperCase(),categoria:l.categoria,unidade:l.unidade,minimos:{},ativo:true,codigosFornecedor:l.fornKey?[l.fornKey]:[],serie:l.serie||undefined,criadoEm:new Date().toISOString()};created.push(it);const{id:_,...body}=it;await store.put("itens",id,clean(body))}}
       if(l.fornKey&&!(it.codigosFornecedor||[]).includes(l.fornKey)&&!created.includes(it)){await store.patch("itens",it.id,{codigosFornecedor:[...(it.codigosFornecedor||[]),l.fornKey]})}
-      linhas.push({itemId:it.id,descricao:it.descricao,qtd:num(l.qtd),unidade:it.unidade});
+      if(l.serie&&!it.serie&&!created.includes(it)){await store.patch("itens",it.id,{serie:l.serie})}
+      if(l.fotoUrl)fotos.push({itemId:it.id,url:l.fotoUrl});
+      if(!l.soFoto)linhas.push({itemId:it.id,descricao:it.descricao,qtd:num(l.qtd),unidade:it.unidade});
     }
     const info=S.nfInfo;const obs=S.eObs||"";const local=localSel||DEF_LOCAL;
-    await store.put("movs",store.newId("movs"),clean({tipo:"entrada",empresa:S.emp,local,assinaturaRecebimento:sig,data:S.eData||today(),origem:info?("NF "+(info.numero||"")+" · "+(info.emitente||"")):(obs||"Entrada manual"),obs,nf:info?{numero:info.numero||"",emitente:info.emitente||"",cnpj:info.cnpjEmit||"",chave:info.chave||""}:null,linhas,criadoPorId:S.uid||"",criadoEm:new Date().toISOString()}));
-    S.stage=[];S.nfInfo=null;S.eData="";S.eObs="";S.fresh=true;toast("Entrada registrada em "+locName(local)+": "+linhas.length+" itens"+(created.length?", "+created.length+" novos no cadastro.":"."));refresh();
+    if(linhas.length)await store.put("movs",store.newId("movs"),clean({tipo:"entrada",empresa:S.emp,local,assinaturaRecebimento:sig,data:S.eData||today(),origem:info?("NF "+(info.numero||"")+" · "+(info.emitente||"")):(obs||"Entrada manual"),obs,nf:info?{numero:info.numero||"",emitente:info.emitente||"",cnpj:info.cnpjEmit||"",chave:info.chave||""}:null,linhas,criadoPorId:S.uid||"",criadoEm:new Date().toISOString()}));
+    S.stage=[];S.nfInfo=null;S.planInfo=null;S.eData="";S.eObs="";S.fresh=true;
+    let fotoOk=0,fotoErro=0,semAcesso=false;
+    for(let k=0;k<fotos.length;k++){refresh();busy("Baixando as fotos da planilha ("+(k+1)+" de "+fotos.length+")…");
+      try{const {data,error}=await window.__sb.functions.invoke("foto-item",{body:{acao:"importar",url:fotos[k].url}});
+        if(error||!data||!data.id){fotoErro++;try{if((await error.context.json()).error==="sem_acesso")semAcesso=true}catch(x){}continue}
+        const antes=(itemById(fotos[k].itemId)||{}).fotoId;await store.patch("itens",fotos[k].itemId,{fotoId:data.id});fotoOk++;
+        if(antes&&antes!==data.id&&assets&&assets.deleteItemFoto)assets.deleteItemFoto(antes).catch(()=>{});
+      }catch(e){fotoErro++}}
+    busy("");
+    toast((linhas.length?"Entrada registrada em "+locName(local)+": "+linhas.length+" itens"+(created.length?", "+created.length+" novos no cadastro":""):"Nenhuma quantidade nova")
+      +(fotos.length?". Fotos: "+fotoOk+" de "+fotos.length+(fotoErro?(semAcesso?" (as outras não estão compartilhadas no Drive)":" (algumas não baixaram)"):""):"")+".");refresh();
   }catch(e){console.warn(e);toast("Não foi possível gravar a entrada ("+(e.code||e.message)+").");btn.disabled=false;btn.textContent="Tentar de novo"}
 }
 function busy(t){const b=$("#busy");if(b)b.innerHTML=t?`<div class="banner info row"><span class="spin"></span> ${esc(t)}</div>`:""}
@@ -962,6 +1015,7 @@ document.addEventListener("click",async ev=>{
    case"clearStage":S.stage=[];S.nfInfo=null;S.planInfo=null;S.eObs="";S.fresh=true;refresh();break;
    case"padronizarStage":await padronizarStage();break;
    case"confirmEntrada":await confirmEntrada(t);break;
+   case"lerLink":await lerLinkEntrada();break;
    case"fin":readDest();S.fin=id;S.dest.prazo="";refresh();break;
    case"toggleSel":readDest();if(S.saida[id]!=null)delete S.saida[id];else S.saida[id]=1;S.fresh=true;refresh();setTimeout(()=>{const q=document.getElementById("q_"+id);q&&q.select()},60);break;
    case"clearSel":readDest();S.saida={};S.fresh=true;refresh();break;

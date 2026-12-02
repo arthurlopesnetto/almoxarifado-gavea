@@ -27,6 +27,13 @@ function enderecoPermitido(raw: string): URL | null {
   return u;
 }
 
+function driveId(u: URL): string {
+  const h = u.hostname.toLowerCase();
+  if (h !== "drive.google.com" && h !== "drive.usercontent.google.com" && h !== "docs.google.com") return "";
+  const m = u.pathname.match(/\/file\/d\/([\w-]{20,})/);
+  return m ? m[1] : (u.searchParams.get("id") || "");
+}
+
 const novoId = () => {
   const a = "abcdefghijklmnopqrstuvwxyz0123456789";
   return Array.from(crypto.getRandomValues(new Uint8Array(20)), (x) => a[x % 36]).join("");
@@ -69,11 +76,21 @@ Deno.serve(async (req) => {
   if (body.acao === "importar") {
     const alvo = enderecoPermitido(String(body.url || ""));
     if (!alvo) return json({ error: "endereco_invalido" }, 400);
-    let r: Response;
-    try {
-      r = await fetch(alvo, { redirect: "follow", signal: AbortSignal.timeout(15000), headers: { "User-Agent": "Mozilla/5.0 (AlmoxarifadoGavea)", "Accept": "image/*" } });
-    } catch { return json({ error: "nao_baixou" }, 502); }
-    if (!r.ok) return json({ error: "nao_baixou_" + r.status }, 502);
+    // link do Google Drive (ex.: fotos de respostas do Google Forms): usa a prévia reduzida do Drive
+    const did = driveId(alvo);
+    const tentativas = did
+      ? [`https://drive.google.com/thumbnail?id=${did}&sz=w1400`, `https://drive.usercontent.google.com/download?id=${did}&export=download&confirm=t`]
+      : [alvo.toString()];
+    let r: Response | null = null, ultimo = "nao_baixou";
+    for (const t of tentativas) {
+      try {
+        const x = await fetch(t, { redirect: "follow", signal: AbortSignal.timeout(15000), headers: { "User-Agent": "Mozilla/5.0 (AlmoxarifadoGavea)", "Accept": "image/*" } });
+        const ct = (x.headers.get("content-type") || "").toLowerCase();
+        if (x.ok && ct.startsWith("image/")) { r = x; break; }
+        ultimo = x.ok ? (did && ct.includes("text/html") ? "sem_acesso" : "nao_e_imagem") : "nao_baixou_" + x.status;
+      } catch { ultimo = "nao_baixou"; }
+    }
+    if (!r) return json({ error: ultimo }, ultimo === "sem_acesso" ? 403 : 502);
     const tipo = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     const ext = TIPOS[tipo];
     if (!ext) return json({ error: "nao_e_imagem" }, 415);
